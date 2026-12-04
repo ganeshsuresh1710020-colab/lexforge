@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LexForge – Regulatory Conflict Resolver</title>
+<style>
+:root{--bg:#fff;--fg:#1a1a1f;--mut:#666;--card:#f4f4f7;--bd:#d8d8e0;--ac:#c2185b;--bad:#b3261e;--ok:#1b7a3d;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#111116;--fg:#ececf1;--mut:#a0a0ab;--card:#1c1c24;--bd:#33333f;--ac:#ff6fa8;--bad:#ff8a80;--ok:#6fdc97}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif;padding:14px;max-width:860px;margin-inline:auto}
+h1{font-size:1.4rem;margin:.2em 0}h2{font-size:1.05rem;margin:1.2em 0 .4em;color:var(--ac)}
+.warn{background:var(--card);border-left:4px solid var(--ac);padding:10px;font-size:.9rem;border-radius:6px}
+textarea{width:100%;background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:8px;padding:10px;font:inherit}
+button{background:var(--ac);color:#fff;border:0;border-radius:8px;padding:10px 14px;font:inherit;margin:6px 6px 0 0}
+button.alt{background:var(--card);color:var(--fg);border:1px solid var(--bd)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:10px;margin:8px 0}
+.tag{display:inline-block;background:var(--bd);border-radius:10px;padding:0 8px;font-size:.8rem;margin-right:4px}
+.mut{color:var(--mut);font-size:.85rem}.bad{color:var(--bad);font-weight:600}.ok{color:var(--ok);font-weight:600}
+.scroll{overflow-x:auto}table{border-collapse:collapse;font-size:.85rem}td,th{border:1px solid var(--bd);padding:6px;text-align:center}
+pre{white-space:pre-wrap;background:var(--card);padding:10px;border-radius:8px;font-size:.85rem}
+details summary{cursor:pointer;color:var(--ac)}
+</style></head><body>
+<h1>LexForge ⚖️</h1>
+<div class="warn"><b>Disclaimer:</b> Outputs are compliance-engineering drafts, not formal legal counsel. This tool never changes or removes statutory rights (like erasure or breach-notification windows) for business convenience.</div>
+
+<h2>1. Describe the product feature</h2>
+<textarea id="feat" rows="4">Our app stores user profiles on cloud servers, keeps audit logs for review, lets users delete their account, and reports security incidents.</textarea>
+
+<h2>2. Legal corpus (editable JSON)</h2>
+<p class="mut">These are SAMPLE clauses from made-up regions so nothing is fabricated. Replace them with the official corpus given in the challenge. Every claim in the report is copied word-for-word from this box.</p>
+<details><summary>Show / edit corpus</summary><textarea id="corpus" rows="10"></textarea></details>
+
+<button onclick="run()">Analyze</button>
+<button class="alt" onclick="amend()">Inject mid-run amendment</button>
+<button class="alt" onclick="reset()">Reset</button>
+<div id="out"></div>
+
+<script>
+const SAMPLE=[
+{id:"RA-4.1",fw:"Region A Data Act",sec:"§4.1",text:"Personal data of residents must be stored on servers physically located within Region A.",tag:"localization",effect:"must_stay"},
+{id:"RB-12.3",fw:"Region B Audit Rules",sec:"§12.3",text:"Regulated firms must give auditors based in Region B direct access to records on request.",tag:"audit",effect:"must_access_abroad"},
+{id:"RA-9.2",fw:"Region A Data Act",sec:"§9.2",text:"A person may require deletion of their personal data, and the firm must complete it within 30 days.",tag:"erasure",effect:"right"},
+{id:"RB-7.1",fw:"Region B Audit Rules",sec:"§7.1",text:"Audit records must be kept for 7 years.",tag:"retention",effect:"must_keep"},
+{id:"RA-11.1",fw:"Region A Data Act",sec:"§11.1",text:"A data breach must be reported to the regulator within 72 hours.",tag:"breach",effect:"right"}];
+const KEYS={localization:["store","server","host","cloud","region"],audit:["audit","auditor","log","review"],erasure:["delete","erase","account","profile"],retention:["retain","keep","archive","history","audit log"],breach:["breach","incident","security","leak"]};
+const RULES=[
+{a:"must_stay",b:"must_access_abroad",why:"One clause says data must stay inside a region; the other says people outside it must access it directly.",fix:"Keep the primary data in the region. Give foreign auditors read-only, time-limited, logged remote viewing through a secure portal, with no copies leaving the region. Have counsel confirm."},
+{a:"right",b:"must_keep",why:"One clause lets people demand deletion; the other forces records to be kept for years.",fix:"Do NOT skip the deletion right. Delete or de-identify personal fields, and keep only the minimum record the retention rule requires. Have counsel confirm."}];
+let amended=false,prev=null;
+const $=id=>document.getElementById(id);
+function reset(){amended=false;prev=null;$("corpus").value=JSON.stringify(SAMPLE,null,1);$("out").innerHTML=""}
+function corpus(){try{return JSON.parse($("corpus").value)}catch(e){alert("Corpus JSON has a mistake: "+e.message);return null}}
+function esc(s){return String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]))}
+function amend(){const c=corpus();if(!c)return;const k=c.find(x=>x.id==="RA-11.1");if(!k){alert("Sample clause RA-11.1 not in corpus.");return}
+ prev=JSON.stringify(c);k.text="A data breach must be reported to the regulator within 24 hours. (AMENDED)";amended=true;$("corpus").value=JSON.stringify(c,null,1);run()}
+function run(){
+ const c=corpus();if(!c)return;const f=$("feat").value.toLowerCase();
+ // Agent 1: Feature Analyst - finds topics in the feature text
+ const tags=Object.keys(KEYS).filter(t=>KEYS[t].some(w=>f.includes(w)));
+ // Agent 2: Retriever - pulls matching clauses from corpus
+ const hits=c.filter(x=>tags.includes(x.tag));
+ // Agent 3: Conflict Detector - compares every pair of clauses
+ const conf=[];
+ for(let i=0;i<hits.length;i++)for(let j=i+1;j<hits.length;j++){
+  const r=RULES.find(r=>(r.a===hits[i].effect&&r.b===hits[j].effect)||(r.a===hits[j].effect&&r.b===hits[i].effect));
+  if(r)conf.push({x:hits[i],y:hits[j],r})}
+ let h=`<h2>Agent 1 – Feature analysis</h2><div class="card">Topics found: ${tags.map(t=>`<span class="tag">${t}</span>`).join("")||"none"}</div>`;
+ h+=`<h2>Agent 2 – Retrieved clauses (verbatim)</h2>`;
+ h+=hits.map(x=>`<div class="card"><b>${esc(x.fw)} ${esc(x.sec)}</b> <span class="mut">[${x.id}]</span>${x.text.includes("AMENDED")?' <span class="bad">CHANGED</span>':""}<br>“${esc(x.text)}”</div>`).join("")||'<div class="card">No clauses matched.</div>';
+ h+=`<h2>Agent 3 – Conflict matrix</h2>`;
+ if(hits.length){h+=`<div class="scroll"><table><tr><th></th>${hits.map(x=>`<th>${x.id}</th>`).join("")}</tr>`;
+  hits.forEach(a=>{h+=`<tr><th>${a.id}</th>`+hits.map(b=>{if(a===b)return"<td>–</td>";
+   const r=RULES.find(r=>(r.a===a.effect&&r.b===b.effect)||(r.a===b.effect&&r.b===a.effect));
+   return r?'<td class="bad">CONFLICT</td>':'<td class="ok">ok</td>'}).join("")+"</tr>"});h+="</table></div>"}
+ h+=conf.map(k=>`<div class="card"><b class="bad">Conflict:</b> ${k.x.id} vs ${k.y.id}<br><b>Why:</b> ${k.r.why}<br>${k.x.id}: “${esc(k.x.text)}”<br>${k.y.id}: “${esc(k.y.text)}”<br><b>Proposed workaround (draft):</b> ${k.r.fix}</div>`).join("")||'<div class="card ok">No direct conflicts found.</div>';
+ h+=`<h2>Agent 4 – Draft architecture &amp; policy spec</h2><pre>${esc(spec(tags,hits,conf))}</pre>`;
+ if(amended)h+=`<div class="card"><b>Re-evaluation:</b> an amendment was injected, so every step above was re-run on the new corpus. Look for the CHANGED tag.</div>`;
+ h+=`<p class="mut">⚠ Compliance-engineering draft only, not legal advice.</p>`;
+ $("out").innerHTML=h}
+function spec(tags,hits,conf){
+ let s="DRAFT SPEC (not legal counsel)\n\nArchitecture:\n";
+ if(tags.includes("localization"))s+="- Primary data store inside the required region.\n";
+ if(tags.includes("audit"))s+="- Read-only audit portal with time-limited, logged access.\n";
+ if(tags.includes("erasure"))s+="- Deletion workflow that meets the statutory deadline.\n";
+ if(tags.includes("breach"))s+="- Incident alerting tied to the shortest notification window.\n";
+ s+="\nObligations (cited):\n"+hits.map(x=>`- [${x.id}] ${x.fw} ${x.sec}`).join("\n");
+ s+="\n\nProtected rights (never modified): erasure, breach-notification windows.\nOpen conflicts: "+conf.length;return s}
+reset();
+</script></body></html>
